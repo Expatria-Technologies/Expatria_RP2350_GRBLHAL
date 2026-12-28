@@ -289,10 +289,11 @@ Ethernet and the SD card are built into the FlexiHAL2350, so every build has bot
 | `flexihal2350-printnc-4axis` | 4 | Y | ✓ | 5 | `printnc_eth_sd_4x` |
 | `flexihal2350-3axis-billmill` | 3 | – | – | 3 | `3axis_billmill` |
 | `flexihal2350-3axis-billmill-nojerk` | 3 | – | – | 3 | – |
+| `flexihal2350-3axis-billmill-g64` | 3 | – | – | 3 | – |
 
 The STM32 USB-only envs (`3axis_prb`, `4axis_prb`, `5axis_prb`, `printnc`) have no FlexiHAL2350 equivalent.
 
-The BillMill build adds ATCi keepout (`ATCI_ENABLE`), the SD-card tool table (`TOOLTABLE_ENABLE=2`), jerk-limited acceleration and 200 acceleration ticks/s. Unlike the STM32 BillMill builds (`SDCARD_ENABLE=1`), it uses the same SD card setting as every other build, including YMODEM upload. `CMakeLists.txt` hard-codes `ACCELERATION_TICKS_PER_SECOND=500`; the config's 200 overrides it (§3.4). The `-nojerk` build is the same without jerk-limited acceleration. The two use the same settings layout, so a board can be switched between them; the jerk settings are kept but not shown without it.
+The BillMill build adds ATCi keepout (`ATCI_ENABLE`), the SD-card tool table (`TOOLTABLE_ENABLE=2`), jerk-limited acceleration and 200 acceleration ticks/s. Unlike the STM32 BillMill builds (`SDCARD_ENABLE=1`), it uses the same SD card setting as every other build, including YMODEM upload. `CMakeLists.txt` hard-codes `ACCELERATION_TICKS_PER_SECOND=500`; the config's 200 overrides it (§3.4). The `-nojerk` build is the same without jerk-limited acceleration. The `-g64` build is the same with path blending and cutter compensation turned on (§10.5). All three use the same settings layout, so a board can be switched between them; the `-nojerk` build keeps the jerk settings but does not show them.
 
 The FlexiHAL2350 map allows up to 3 extra motors (6 total; `N_ABC_MOTORS > 3` is a compile error), so every variant fits.
 
@@ -312,7 +313,7 @@ The FlexiHAL2350 map allows up to 3 extra motors (6 total; `N_ABC_MOTORS > 3` is
 
 ### 10.5 G64 path blending and cutter compensation
 
-Both plugins are off in every shipped variant, so `G64`, `G61.1`, `G41` and `G42` give an error. To turn them on, add these lines to the `symbols:` of a config file:
+Both plugins are on in `flexihal2350-3axis-billmill-g64` and off in every other shipped variant, where `G64`, `G61.1`, `G41` and `G42` give an error. To turn them on in another build, add these lines to the `symbols:` of a config file:
 
 ```yaml
   ENABLE_PATH_BLENDING: 1   # G64 and G61.1

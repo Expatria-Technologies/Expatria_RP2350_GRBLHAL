@@ -263,18 +263,6 @@ static bool toolsetterGetState (void *input)
     return DIGITAL_IN(PROBE_PIN);
 }
 
-static bool find_probe_port (xbar_t *properties, uint8_t port, void *data)
-{
-    bool ok;
-
-    if((ok = !properties->cap.external && properties->function == Input_Probe)) {
-        ((aux_ctrl_t *)data)->port = port;
-        ((aux_ctrl_t *)data)->irq_mode = properties->cap.irq_mode;
-    }
-
-    return ok;
-}
-
 #endif // FLEXIHAL_TOOLSETTER
 
 static void probe_mux_init (void)
@@ -286,12 +274,10 @@ static void probe_mux_init (void)
 
 #if FLEXIHAL_TOOLSETTER
 
-    // Register the toolsetter as a second probe on the native probe line, the expander switches the input.
-    aux_ctrl_t probe_line = { .port = IOPORT_UNASSIGNED };
-
-    if(claim_mux_pin(&toolsetter_pin) &&
-        ioports_enumerate(Port_Digital, Port_Input, (pin_cap_t){}, find_probe_port, &probe_line))
-        hal.driver_cap.toolsetter = probe_add(Probe_Toolsetter, probe_line.port, probe_line.irq_mode, NULL, toolsetterGetState);
+    // The toolsetter is a clone of the probe: it shares the native probe line (port, IRQ capabilities),
+    // the expander switches the input. probe_clone() sets hal.driver_cap.toolsetter.
+    if(claim_mux_pin(&toolsetter_pin))
+        probe_clone(Probe_Default, Probe_Toolsetter, NULL, toolsetterGetState);
 
     if(!hal.driver_cap.toolsetter)
         task_run_on_startup(report_warning, "FlexiHAL2350: failed to add toolsetter!");

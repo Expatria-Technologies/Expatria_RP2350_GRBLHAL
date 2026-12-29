@@ -127,24 +127,6 @@ static void onMotorFaultChanged (uint8_t port, bool state)
         fault_confirm_pending = task_add_delayed(confirm_motor_fault, NULL, FLEXIHAL_FAULT_CONFIRM_MS);
 }
 
-// Find the aux port numbers that the core assigned to the claimed fault inputs.
-// ioports_enumerate() is not used here since it does not resolve the port number of claimed external
-// ports correctly (it maps the pin id instead of the port number), so all port numbers are scanned.
-static void find_fault_ports (void)
-{
-    xbar_t *info;
-    uint_fast8_t idx, port = N_AUX_DIN_MAX;
-
-    do {
-        if((info = ioport_get_info(Port_Digital, Port_Input, --port)) && info->cap.external && xbar_is_motor_fault_in(info->function)) {
-            for(idx = 0; idx < fault_signals.n_pins; idx++) {
-                if(fault_signals.motor[idx].pin.pin == info->pin)
-                    fault_signals.motor[idx].port = port;
-            }
-        }
-    } while(port);
-}
-
 static stepper_status_t getDriverStatus (bool reset)
 {
     stepper_status_t status = {};
@@ -170,8 +152,6 @@ static void motor_faults_init (void)
     // The fault interrupts and handlers are always installed when the board has fault inputs, $744 and $745
     // are checked when a fault is evaluated so that changes take effect without a reboot.
     if((hal.signals_cap.motor_fault = fault_signals.n_pins != 0)) {
-
-        find_fault_ports();
 
         for(idx = 0; idx < fault_signals.n_pins; idx++) {
             if(fault_signals.motor[idx].port == IOPORT_UNASSIGNED ||
@@ -258,9 +238,29 @@ static void probeConfigure (bool is_probe_away, bool probing)
 
 #if FLEXIHAL_TOOLSETTER
 
+// The probe and the toolsetter share the hardware probe line, which carries only the input routed by the
+// expander. A probe that is not routed is read from the expander's cached input state instead (updated on
+// every expander read, at least every FLEXGPIO_HEALTH_CHECK_MS) so that probes_get_state(), used for the
+// real time report, is correct for both. The core reads the current probe in get_state() and during
+// probing, which is always the routed one. The expander input is never switched for a read.
+
+static probe_input_t probe_line; // Input of the probe, copied by probe_clone().
+
+static inline bool probe_input_state (probe_id_t probe_id, aux_ctrl_t *aux)
+{
+    return mux_valid && mux_probe == probe_id
+            ? probe_line.get(probe_line.port)
+            : ioport_wait_on_input(Port_Digital, aux->port, WaitMode_Immediate, 0.0f) == 1;
+}
+
+static bool probeGetState (void *input)
+{
+    return probe_input_state(Probe_Default, &probe_pin);
+}
+
 static bool toolsetterGetState (void *input)
 {
-    return DIGITAL_IN(PROBE_PIN);
+    return probe_input_state(Probe_Toolsetter, &toolsetter_pin);
 }
 
 #endif // FLEXIHAL_TOOLSETTER
@@ -275,9 +275,14 @@ static void probe_mux_init (void)
 #if FLEXIHAL_TOOLSETTER
 
     // The toolsetter is a clone of the probe: it shares the native probe line (port, IRQ capabilities),
-    // the expander switches the input. probe_clone() sets hal.driver_cap.toolsetter.
-    if(claim_mux_pin(&toolsetter_pin))
-        probe_clone(Probe_Default, Probe_Toolsetter, NULL, toolsetterGetState);
+    // the expander switches the input. probe_clone() sets hal.driver_cap.toolsetter and returns the input
+    // of the probe, which is replaced with one that knows about the multiplexer.
+    probe_input_t *input;
+
+    if(claim_mux_pin(&toolsetter_pin) && (input = probe_clone(Probe_Default, Probe_Toolsetter, NULL, toolsetterGetState))) {
+        probe_line = *input;
+        input->get = probeGetState;
+    }
 
     if(!hal.driver_cap.toolsetter)
         task_run_on_startup(report_warning, "FlexiHAL2350: failed to add toolsetter!");

@@ -216,6 +216,8 @@ static bool set_probe_mux (probe_id_t probe_id)
     aux_ctrl_t *on = &probe_pin;
 #endif
 
+    mux_valid = false; // The routing is unknown if the switch fails.
+
     if((ok = on->port != IOPORT_UNASSIGNED && ioport_enable_irq(on->port, IRQ_Mode_All, NULL))) {
         mux_probe = probe_id;
         mux_valid = true;

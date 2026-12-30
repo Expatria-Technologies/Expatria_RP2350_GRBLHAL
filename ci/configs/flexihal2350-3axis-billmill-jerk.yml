@@ -1,0 +1,9 @@
+name: flexihal2350-3axis-billmill-jerk
+description: BillMill, 3 axes, ATCi keepout, tool table, jerk-limited acceleration at 1 ms, G64 path blending
+symbols:
+  ATCI_ENABLE: 1
+  TOOLTABLE_ENABLE: 2
+  ENABLE_JERK_ACCELERATION: 1
+  ACCELERATION_TICKS_PER_SECOND: 1000   # 1 ms segments
+  SEGMENT_BUFFER_SIZE: 50               # about 50 ms queued
+  ENABLE_PATH_BLENDING: 1

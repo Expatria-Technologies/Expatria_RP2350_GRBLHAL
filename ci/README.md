@@ -265,7 +265,7 @@ When upstream changes `driver.json` board symbols or the CMake option names, the
 
 ### 10.1 Baseline (`defaults.yml`)
 
-FlexiHAL2350 (`pimoroni_pga2350`, RP2350B), 3 axes, W5500 Ethernet (static 192.168.5.1, hostname `FlexiHAL`, Telnet/WebSocket/FTP), SD card with YMODEM upload (`SDCARD_ENABLE=2`), VFD spindle 0 + PWM spindle 1, probe + toolsetter with probe protection (`grblhal_probe_plugin`), FlexiHAL ATC (`flexihal_atc`, `ATC_ENABLE=2`), Modbus RGB status light, I2C keypad and I2C stream pendant at 0x4A (whichever answers at boot takes the strobe input), e-stop, plus the generic core options every STM32 FlexiHAL build enables (expressions, backlash compensation, acceleration profiles, 128-block planner, 8 macros, persistent tool, homing pull-off, jog limits, 1–999 % feed override), and G68/G69 coordinate rotation (`ROTATION_ENABLE`).
+FlexiHAL2350 (`pimoroni_pga2350`, RP2350B), 3 axes, W5500 Ethernet (static 192.168.5.1, hostname `FlexiHAL`, Telnet/WebSocket/FTP), SD card with YMODEM upload (`SDCARD_ENABLE=2`), VFD spindle 0 + PWM spindle 1, probe + toolsetter with probe protection (`grblhal_probe_plugin`), FlexiHAL ATC (`flexihal_atc`, `ATC_ENABLE=2`), Modbus RGB status light, I2C keypad and I2C stream pendant at 0x4A (whichever answers at boot takes the strobe input), e-stop, plus the generic core options every STM32 FlexiHAL build enables (expressions, backlash compensation, acceleration profiles, 128-block planner, 8 macros, persistent tool, homing pull-off, jog limits, 1–999 % feed override), G68/G69 coordinate rotation (`ROTATION_ENABLE`), G64 path blending and G61.1 (`ENABLE_PATH_BLENDING`), cutter compensation with look-ahead (`CUTTER_COMP_ENABLE=2`), and the arc speed limit from the arc radius (`ENABLE_ARC_RADIUS_LIMIT`, keeps the centripetal acceleration of arcs within the axis limits when `$12` is smaller than `$11`). Every build runs 1 ms segments (`ACCELERATION_TICKS_PER_SECOND=1000`) with a 50-segment buffer (`SEGMENT_BUFFER_SIZE=50`), about 50 ms of queued motion; `CMakeLists.txt` hard-codes 500 for local builds and the CI value overrides it (§3.4).
 
 `ROTATION_ENABLE` adds a rotation angle to every stored work offset, which changes the NVS layout (and, on 5- and 6-axis builds, where the offsets are stored). A board upgraded from firmware built without it keeps its `$` settings but loses its stored work offsets (G54–G59.3, G28/G30, G92); re-enter them, or clear them with `$RST=#`.
 
@@ -289,12 +289,10 @@ Ethernet and the SD card are built into the FlexiHAL2350, so every build has bot
 | `flexihal2350-printnc-4axis` | 4 | Y | ✓ | 5 | `printnc_eth_sd_4x` |
 | `flexihal2350-3axis-billmill` | 3 | – | – | 3 | `3axis_billmill` |
 | `flexihal2350-3axis-billmill-nojerk` | 3 | – | – | 3 | – |
-| `flexihal2350-3axis-billmill-g64` | 3 | – | – | 3 | – |
-| `flexihal2350-3axis-billmill-jerk` | 3 | – | – | 3 | – |
 
 The STM32 USB-only envs (`3axis_prb`, `4axis_prb`, `5axis_prb`, `printnc`) have no FlexiHAL2350 equivalent.
 
-The BillMill build adds ATCi keepout (`ATCI_ENABLE`), the SD-card tool table (`TOOLTABLE_ENABLE=2`), jerk-limited acceleration and 200 acceleration ticks/s. Unlike the STM32 BillMill builds (`SDCARD_ENABLE=1`), it uses the same SD card setting as every other build, including YMODEM upload. `CMakeLists.txt` hard-codes `ACCELERATION_TICKS_PER_SECOND=500`; the config's 200 overrides it (§3.4). The `-nojerk` build is the same without jerk-limited acceleration. The `-g64` build is the same with path blending and cutter compensation turned on (§10.5). The `-jerk` build has jerk-limited acceleration and path blending, without cutter compensation, and runs at 1000 acceleration ticks/s with a 50 segment buffer. All four use the same settings layout, so a board can be switched between them; the `-nojerk` build keeps the jerk settings but does not show them.
+The BillMill build adds ATCi keepout (`ATCI_ENABLE`), the SD-card tool table (`TOOLTABLE_ENABLE=2`), and jerk-limited acceleration. Unlike the STM32 BillMill builds (`SDCARD_ENABLE=1`), it uses the same SD card setting as every other build, including YMODEM upload. The `-nojerk` build is the same without jerk-limited acceleration. Both use the same settings layout, so a board can be switched between them; the `-nojerk` build keeps the jerk settings but does not show them.
 
 The FlexiHAL2350 map allows up to 3 extra motors (6 total; `N_ABC_MOTORS > 3` is a compile error), so every variant fits.
 
@@ -314,11 +312,13 @@ The FlexiHAL2350 map allows up to 3 extra motors (6 total; `N_ABC_MOTORS > 3` is
 
 ### 10.5 G64 path blending and cutter compensation
 
-Both plugins are on in `flexihal2350-3axis-billmill-g64`, only path blending is on in `flexihal2350-3axis-billmill-jerk`, and both are off in every other shipped variant, where `G64`, `G61.1`, `G41` and `G42` give an error. To turn them on in another build, add these lines to the `symbols:` of a config file:
+Both plugins are on in every build. The machine starts in `G61` (exact path), so motion only changes when a program sends `G64` (path blending, `P` tolerance, `Q` line merging) or `G61.1` (exact stop). Blending is off when `$11` (junction deviation) is 0. `G61`, `G61.1` and `G64` are refused while cutter compensation (`G41`/`G42`) is active. Programs from a CAM post that emits `G64 P…` used to stop with error 20 there; they now run blended.
+
+To build without them, add to the `symbols:` of a config file:
 
 ```yaml
-  ENABLE_PATH_BLENDING: 1   # G64 and G61.1
-  CUTTER_COMP_ENABLE: 2     # G41/G42; 1 = without look-ahead, which uses less memory
+  ENABLE_PATH_BLENDING: 0
+  CUTTER_COMP_ENABLE: 0     # or 1 = without look-ahead, which uses less memory
 ```
 
-The two are independent. In a local build that uses `my_machine.h`, uncomment the same two symbols there.
+In a local build that uses `my_machine.h`, set the same two symbols there.

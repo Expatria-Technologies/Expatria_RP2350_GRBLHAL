@@ -47,6 +47,7 @@ symbols:
   # Path blending and cutter compensation, in every build (README 10.5)
   ENABLE_PATH_BLENDING: 1         # grblhal_g64: G64 path blending, and G61.1 in core. G61 at power on
   CUTTER_COMP_ENABLE: 2           # grblHALCutterComp: G41/G42 with look-ahead ($702 bit 1); 1 = without
+  ENABLE_ARC_RADIUS_LIMIT: 1      # core: also limit arc junction speed to sqrt(acceleration * radius), Expatria core#12
 
   # Storage and networking
   SDCARD_ENABLE: 2                # SD card + YMODEM upload, in every build
